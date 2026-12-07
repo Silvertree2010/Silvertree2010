@@ -114,7 +114,8 @@ def choughs(rnd, color, peak):
         cy = py - rnd.uniform(18, 50)
         pts = [(px + rx * math.cos(a), cy + ry * math.sin(a)) for a in [k * TAU / 8 for k in range(8)]]
         dur = rnd.uniform(9, 15)
-        out.append(f'<g>{bird(color, rnd.uniform(.75, 1), .55, rnd.uniform(0, 1), glide=True, sw=1.1)}'
+        s = rnd.uniform(.4, 1.05)
+        out.append(f'<g opacity="{f(.5 + .45 * s)}">{bird(color, s, .55, rnd.uniform(0, 1), glide=True, sw=.7 + .4 * s)}'
                    f'<animateMotion dur="{f(dur)}s" begin="-{f(rnd.uniform(0, dur))}s" '
                    f'repeatCount="indefinite" path="{catmull(pts)}"/></g>')
     return "".join(out)

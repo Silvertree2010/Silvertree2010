@@ -67,14 +67,16 @@ def build(sc):
 
     margin = 40
     cam = T.camera(int((W + 2 * margin) * S), int(H * S), R.Y_HORIZON * S, view_w=W * S)
-    terr = T.render_terrain(sc, L, cam)
+    hx = (np.arange(cam["W"], dtype=np.float32) + .5) / S - margin
+    air = R.air(sc, L, hx, np.full_like(hx, R.Y_HORIZON - 4))[0]
+    terr = T.render_terrain(sc, L, cam, air)
     layers, ridges = [], []
     for arr, shift in zip(terr, (3, 8, 16)):
         layers.append((arr, -margin, W + 2 * margin, shift))
         top = np.argmax(arr[..., 3] > .5, axis=0).astype(np.float32)
         top[arr[..., 3].max(0) < .5] = H * S
         ridges.append((top / S, margin))
-    rows, ground = FG.forest(sc, L, W, H, S, margin)
+    rows, ground = FG.forest(sc, L, W, H, S, margin, air)
     for arr, shift in rows:
         layers.append((arr, -margin, W + 2 * margin, shift))
     ridges.append((ground, margin))
@@ -93,7 +95,7 @@ def build(sc):
     dusk = -10 < sc.sun_alt <= 3
     night = sc.sun_alt <= -8
     calm = inten < .55 and not w_.thunder
-    bird_col = hexc(L.amb * .18 + np.array([.02, .02, .025]))
+    bird_col = hexc((L.amb * .18 + np.array([.02, .02, .025])) * .6 + L.haze * .4)
     fauna = {i: [] for i in range(4)}
     if calm and not w_.fog:
         if sc.season == "winter" and day:

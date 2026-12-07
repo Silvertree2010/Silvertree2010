@@ -19,6 +19,22 @@ def smooth(t):
     t = np.clip(t, 0, 1)
     return t * t * (3 - 2 * t)
 
+LUMA = np.array([.2126, .7152, .0722], np.float32)
+EXT = np.array([.079, .121, .229], np.float32)
+EV = 2.6
+
+def lin(c):
+    c = np.asarray(c, np.float32)
+    return np.where(c <= .04045, c / 12.92, ((np.maximum(c, 0) + .055) / 1.055) ** 2.4).astype(np.float32)
+
+def enc(c):
+    c = np.clip(c, 0, None)
+    return np.where(c <= .0031308, c * 12.92, 1.055 * c ** (1 / 2.4) - .055).astype(np.float32)
+
+def tone(x, ev=EV):
+    x = np.maximum(x, 0) * ev
+    return (x * (1 + x / 9) / (1 + x)) ** 1.15
+
 PALETTE = [
     (-90, "#060a18", "#111a32", "#1a2440", .00, "#6a7eb0", .11),
     (-18, "#070c1c", "#131d38", "#1e2a4a", .05, "#6a7eb0", .11),
@@ -74,6 +90,22 @@ class Light:
             self.amb = self.amb + rgb("#4a4a58") * cloud * self.night * .35
         self.haze = lerp(self.horizon, self.zenith, .25)
 
+        a = max(sc.sun_alt, 0.0)
+        m = 1 / (math.sin(math.radians(a)) + .50572 * (a + 6.07995) ** -1.6364)
+        c = np.exp(-EXT * (m - 1.15))
+        cl = float(c @ LUMA)
+        keep = .45 + .35 * (1 - min(a / 25, 1))
+        self.bright = cl ** .5
+        self.direct = (1 - cloud ** 1.3 * .9) * (0 if w.fog else 1) * float(np.clip((sc.sun_alt + .3) / 2.5, 0, 1))
+        self.sun = ((c / cl) ** keep * self.bright * self.direct).astype(np.float32)
+        zl = lin(self.zenith)
+        tint = lerp(zl / (float(zl.max()) + 1e-4), np.ones(3, np.float32), .45 + .55 * cloud)
+        day = float(smooth((sc.sun_alt + 2) / 6))
+        ratio = .2 + .18 * (1 - min(a / 8, 1))
+        e_day = self.bright * lerp(ratio, .42, cloud ** 1.2) * (1 - gloom * .6)
+        e_night = float(lin(self.amb) @ LUMA) * 1.3
+        self.sky = (tint * lerp(e_night, e_day, day)).astype(np.float32)
+
 
 def to_screen(alt, az):
     import terrain
@@ -121,19 +153,23 @@ def blur(a, r):
     return gaussian_filter(a.astype(np.float32), r)
 
 
-def sky_layer(sc, L):
-    w, h = int(W * S), int(H * S)
-    rng = np.random.default_rng(sc.seed)
-    X, Y = np.meshgrid(np.arange(w, dtype=np.float32) / S, np.arange(h, dtype=np.float32) / S)
+def air(sc, L, X, Y):
     t = np.clip(Y / Y_HORIZON, 0, 1) ** .85
-    sky = lerp(L.zenith[None, None], L.horizon[None, None], t[..., None])
-
+    sky = lerp(L.zenith, L.horizon, t[..., None])
     sx, sy = to_screen(sc.sun_alt, sc.sun_az)
     dx, dy = X - sx, Y - sy
     g = (np.exp(-(dx / 620) ** 2) * np.exp(-((Y - Y_HORIZON) / 90) ** 2) * .9
          + np.exp(-(dx / 380) ** 2 - (dy / 140) ** 2) * .7
          + np.exp(-np.hypot(dx, dy * 1.4) / 45) * .8 * (1 - min(.65, max(0, sc.sun_alt) / 40)))
-    sky = sky + L.glow * (g * L.glow_k)[..., None] * (1 - sky)
+    return sky + L.glow * (g * L.glow_k)[..., None] * (1 - sky), dx, dy
+
+
+def sky_layer(sc, L):
+    w, h = int(W * S), int(H * S)
+    rng = np.random.default_rng(sc.seed)
+    X, Y = np.meshgrid(np.arange(w, dtype=np.float32) / S, np.arange(h, dtype=np.float32) / S)
+    sky, dx, dy = air(sc, L, X, Y)
+    sx, sy = to_screen(sc.sun_alt, sc.sun_az)
 
     if L.night > 0:
         lp = np.exp(-((Y - Y_HORIZON) / 60) ** 2) * np.exp(-((X - 380) / 520) ** 2)
@@ -183,8 +219,10 @@ def sky_layer(sc, L):
         low = float(np.clip(sc.sun_alt / 12, 0, 1))
         col = lerp(rgb("#ffb070"), rgb("#fffaf0"), low)
         k = (1 - L.cloud ** 1.4 * .97)
-        sky = lerp(sky, col[None, None] * np.ones_like(sky), (disc * k)[..., None])
-        sky = sky + col * (np.exp(-d / 26) * .6 * k)[..., None]
+        vis = float(np.clip((sy + 14) / 28, 0, 1))
+        halo = np.exp(-(d / 15) ** 2) * .9 * vis + np.exp(-d / 26) * .45 * vis + np.exp(-d / 150) * .32
+        sky = sky + col * (halo * k)[..., None]
+        sky = lerp(sky, np.ones_like(sky), (disc * k)[..., None])
 
     sky = sky + (rng.random((h, w, 1), dtype=np.float32) - .5) * (3 / 255)
     return np.concatenate([sky.clip(0, 1), np.ones((h, w, 1), np.float32)], 2)
