@@ -47,7 +47,7 @@ def build(sc):
     drift = fx.wind_vec(w_)
     defs, body = [], []
 
-    body.append(image(webp(R.sky_layer(sc, L), 82), 0, 0, W, H))
+    body.append(image(webp(R.sky_layer(sc, L), 88), 0, 0, W, H))
     if L.night > .4 and L.cloud < .5 and not w_.fog:
         body.append(fx.meteors(rnd))
     rays = R.rays_layer(sc, L)
@@ -123,7 +123,7 @@ def build(sc):
         if i == 2 and low is not None:
             sign = -1 if drift < 0 else 1
             drifting(defs, body, 'lc', low, 74, .5 + abs(drift) * 5, sign)
-        body.append(f'<g>{image(webp(arr, 84), x0, 0, width, H)}'
+        body.append(f'<g>{image(webp(arr, 92), x0, 0, width, H)}'
                     f'<animateTransform attributeName="transform" type="translate" values="0 0;-{shift} 0;0 0" '
                     f'dur="{CAM}s" {fx.EASE} repeatCount="indefinite"/></g>')
     body += fore

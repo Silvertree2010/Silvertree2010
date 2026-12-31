@@ -4,7 +4,7 @@ from PIL import Image, ImageDraw
 from scipy.ndimage import gaussian_filter
 
 W, H = 1280, 300
-S = 1.25
+S = 2.0
 Y_HORIZON = 205
 TAU = 2 * math.pi
 
@@ -189,7 +189,7 @@ def sky_layer(sc, L):
         star = np.zeros((h, w), np.float32)
         for x0, y0, m in zip(px, py, mag):
             star[int(y0), int(x0)] += .25 + 1.6 * m
-        star = blur(star, .55) * 2.2
+        star = blur(star, .44 * S) * 1.4 * S * S
         fade = np.clip((Y_HORIZON - Y) / 60, 0, 1)
         sky = sky + (star * fade * vis)[..., None] * rgb("#e8eeff")
         u = (X * .35 + Y * .9 - 420) / 120
@@ -204,7 +204,7 @@ def sky_layer(sc, L):
         inside = np.clip((1 - np.sqrt(d2)) * r * S, 0, 1)
         xt = (1 - 2 * sc.moon_frac) * np.sqrt(np.clip(1 - ddy ** 2, 0, 1))
         lit = np.clip(((ddx - xt) if sc.moon_waxing else (-ddx - xt)) * r * S, 0, 1)
-        maria = .82 + .18 * fbm2(h, w, int(h / 6), int(w / 6), rng, 3)
+        maria = .82 + .18 * fbm2(h, w, int(h / (4.8 * S)), int(w / (4.8 * S)), rng, 3)
         day = float(np.clip(sc.sun_alt / 8, 0, 1))
         mk = (1 - day * .65) * (1 - L.cloud * .85)
         moon = inside * (lit * maria + .04 * (1 - lit))
